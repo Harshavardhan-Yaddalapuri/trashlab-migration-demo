@@ -23,7 +23,7 @@ export default function GlobalError({
           </p>
           <button
             onClick={reset}
-            className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#312d97] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#5149d7]"
+            className="btn mt-6"
           >
             Try again
           </button>

@@ -7,7 +7,7 @@ export default function NotFound() {
       <p className="mt-2 text-sm text-slate-500">It may have moved, or the link might be off.</p>
       <Link
         href="/"
-        className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#312d97] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#5149d7]"
+        className="btn mt-6"
       >
         Back to home
       </Link>

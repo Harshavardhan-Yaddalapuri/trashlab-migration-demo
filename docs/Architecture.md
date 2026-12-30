@@ -7,11 +7,11 @@ System map for the TrashLab Migration Cockpit.
 1. **UI (Next.js App Router)**
    - `src/app` — routes: `/` (landing), `/migrate` (connect a system, upload
      files), `/migrate/processing` (brief status while the pipeline runs),
-     `/workspace` (the destination: outcome banner + entity review)
+     `/workspace` (the destination: totals, work grouped by decision, records)
    - `src/components/demo` — landing page, file upload/connect flow
    - `src/components/workspace` — config-driven entity views: `entity-config.ts`
      declares one `EntityConfig` per business object (Customers, Agreements),
-     and `entity-list-view.tsx` / `entity-detail-panel.tsx` / `annotation-card.tsx`
+     and `entity-list-view.tsx` / `entity-detail-panel.tsx` / `service-code-form.tsx`
      render any config generically. Adding another entity type is a new
      config, not a new screen.
    - `src/components/{cockpit,exceptions,report}` — small shared UI pieces

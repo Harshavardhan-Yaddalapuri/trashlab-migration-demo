@@ -1,24 +1,20 @@
 "use client";
 
 /**
- * Connect view. A REAL interactive drop zone:
- * - Empty state with click-to-upload and drag-drop
- * - Files appear as cards with remove buttons
- * - Record counts are REAL: the file content is read in the browser
- *   and rows are counted (header excluded, comments skipped)
- * - "Start Migration" enables only when files are present
- *
- * Outcomes-only language throughout: no agent names, no pipeline jargon.
- * Styled to match TrashLab's design language (light, indigo/cyan).
+ * Add files. Row counts are real: each file is read in the browser and its
+ * data rows are counted (header, comments and footer rows excluded).
  * No em-dashes in user-facing text.
  */
 
 import { useRef, useState } from "react";
 import { formatCount } from "@/components/ui/format";
+import { CockpitHeader } from "@/components/cockpit/cockpit-header";
 import { useRouter } from "next/navigation";
 import { upload } from "@vercel/blob/client";
 import { createMigrationJob } from "@/lib/api";
 import type { SourceKind } from "@/lib/types";
+
+const SAMPLES_URL = "https://github.com/Harshavardhan-Yaddalapuri/trashlab-migration-demo/tree/main/sample-data";
 
 interface DropFile {
   file: File;
@@ -31,11 +27,11 @@ interface DropFile {
 /** Detect the source kind from the filename. */
 function detectKind(name: string): string {
   const lower = name.toLowerCase();
-  if (lower.includes("routepro") || lower.endsWith(".csv")) return "RoutePro CSV";
-  if (lower.includes("quickbooks") || lower.includes("qb")) return "QuickBooks";
-  if (lower.includes("transfer") || lower.includes("scale") || lower.includes("weigh")) return "Transfer Station";
-  if (lower.includes("legacy") || lower.includes("paper")) return "Legacy Export";
-  return "Source Export";
+  if (lower.includes("routepro") || lower.endsWith(".csv")) return "RoutePro export";
+  if (lower.includes("quickbooks") || lower.includes("qb")) return "QuickBooks export";
+  if (lower.includes("transfer") || lower.includes("scale") || lower.includes("weigh")) return "Transfer station log";
+  if (lower.includes("legacy") || lower.includes("paper")) return "Old paper-era export";
+  return "Not recognized, read as a RoutePro export";
 }
 
 /** Map a filename to the API's SourceKind enum. */
@@ -143,10 +139,6 @@ export function FileDropView() {
     setStartError(true);
   };
 
-  const removeFile = (name: string) => {
-    setFiles((prev) => prev.filter((f) => f.name !== name));
-  };
-
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
@@ -155,141 +147,87 @@ export function FileDropView() {
 
   const totalRecords = files.reduce((sum, f) => sum + f.records, 0);
 
+  const status = starting ? "Uploading your files..." : reading ? "Counting rows..." : null;
+
   return (
-    <div className="flex min-h-screen flex-col bg-white text-slate-900">
-      {/* Header — dark indigo with TrashLab logo */}
-      <header className="flex shrink-0 items-center justify-between bg-[#1a174f] px-6 py-3">
-        <div className="flex items-center gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/assets/trashlab-logo.svg" alt="TrashLab" className="h-6 w-auto" />
-          <span className="text-sm font-semibold tracking-tight text-white/90">
-            Migration Cockpit
-          </span>
-          <span className="rounded-full bg-white/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/70">
-            Connect a system
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full ${starting ? "bg-[#10b981] cockpit-pulse" : "bg-white/30"}`} aria-hidden />
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-white/70">
-            {starting ? "connecting" : reading ? "reading files" : "ready"}
-          </span>
-        </div>
-      </header>
+    <div>
+      <CockpitHeader />
+      <main className="upload">
+        <h1>Add your files</h1>
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files) void addFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          className={`drop ${files.length > 0 ? "small" : ""} ${isDragging ? "over" : ""}`}
+        >
+          <strong>{files.length > 0 ? "Add another file" : "Drop your exports here"}</strong>
+          {files.length === 0 && <span>or click to choose. RoutePro, QuickBooks, transfer station logs, or old paper-era exports.</span>}
+        </button>
 
-      {/* Drop zone */}
-      <main className="flex flex-1 flex-col items-center justify-center px-6 py-10">
-        <div className="w-full max-w-3xl">
-          {/* Drop target */}
-          <div
-            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={handleDrop}
-            onClick={() => inputRef.current?.click()}
-            className={`mb-8 cursor-pointer rounded-2xl border-2 border-dashed p-12 text-center transition-all duration-300 ${
-              isDragging
-                ? "border-[#10a6cc] bg-[#ecebff]"
-                : files.length > 0
-                  ? "border-[#10b981]/40 bg-[#f7f7ff]"
-                  : "border-[#e0deff] bg-[#f7f7ff] hover:border-[#10a6cc]"
-            }`}
-          >
-            <input
-              ref={inputRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files) void addFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            {files.length === 0 ? (
-              <div>
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5149d7]">
-                  Drop Source Files Here
-                </p>
-                <p className="text-sm text-slate-500">
-                  Click to browse, or drag your legacy exports in. RoutePro, QuickBooks, transfer-station logs, paper-era exports.
-                </p>
-              </div>
-            ) : (
-              <div>
-                <p className="mb-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#10b981]">
-                  Files Received
-                </p>
-                <div className="space-y-3 text-left">
-                  {files.map((file) => (
-                    <div
-                      key={file.name}
-                      className="flex items-center justify-between rounded-xl border border-[#e0deff] bg-white px-4 py-3"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="h-2 w-2 rounded-full bg-[#10b981]" aria-hidden />
-                        <span className="text-sm font-medium text-slate-800">{file.name}</span>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6260af]">
-                          {file.kind}
-                        </span>
-                        <span className="font-mono text-xs tabular-nums text-slate-600">
-                          {formatCount(file.records)} rows
-                        </span>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); removeFile(file.name); }}
-                          className="rounded-full p-1 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
-                          aria-label={`Remove ${file.name}`}
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M18 6 6 18M6 6l12 12" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-6 border-t border-[#e0deff] pt-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6260af]">
-                      Total Records
-                    </span>
-                    <span className="font-mono text-lg font-bold tabular-nums text-[#10b981]">
-                      {formatCount(totalRecords)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+        {files.length > 0 && (
+          <ul className="files">
+            {files.map((file) => (
+              <li key={file.name}>
+                <b>
+                  {file.name}
+                  <small>{file.kind}</small>
+                </b>
+                <span className="tabular-nums">{formatCount(file.records)} rows</span>
+                <button
+                  onClick={() => setFiles((prev) => prev.filter((f) => f.name !== file.name))}
+                  disabled={starting}
+                  aria-label={`Remove ${file.name}`}
+                >
+                  &times;
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
 
-          {/* Actions */}
+        <div className="go" aria-live="polite">
           {files.length > 0 && (
-            <div className="flex flex-col items-center gap-3">
-              <div className="flex items-center justify-center gap-3">
-                <button
-                  onClick={() => void startMigration()}
-                  disabled={starting}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#312d97] px-8 py-3 text-sm font-semibold text-white transition-all hover:bg-[#5149d7] disabled:opacity-60"
-                >
-                  {starting ? "Connecting..." : "Start Migration"}
-                  <span aria-hidden>{"->"}</span>
-                </button>
-                <button
-                  onClick={() => setFiles([])}
-                  disabled={starting}
-                  className="rounded-full border border-[#e0deff] px-6 py-3 text-sm font-medium text-[#6260af] transition-colors hover:bg-[#f7f7ff] disabled:opacity-60"
-                >
-                  Clear
-                </button>
-              </div>
-              {startError && (
-                <p className="text-sm text-red-600">
-                  Couldn&apos;t start the migration just now. Try again.
-                </p>
+            <>
+              <p>{status ?? `${formatCount(totalRecords)} rows in total`}</p>
+              <button className="btn" onClick={() => void startMigration()} disabled={starting || reading}>
+                {starting ? "Uploading..." : "Bring these in"}
+              </button>
+            </>
+          )}
+          {files.length === 0 && (
+            <p>
+              {status ?? (
+                <>
+                  No export handy? Use the{" "}
+                  <a className="underline underline-offset-4" href={SAMPLES_URL}>
+                    sample files
+                  </a>
+                  .
+                </>
               )}
-            </div>
+            </p>
           )}
         </div>
+        {startError && (
+          <p className="bad mt-4" role="alert">
+            We couldn&apos;t upload your files. Nothing was changed. Try again.
+          </p>
+        )}
       </main>
     </div>
   );

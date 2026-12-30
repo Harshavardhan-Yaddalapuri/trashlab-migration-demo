@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "TrashLab Migration Cockpit",
-  description: "Move your operation into TrashLab clean and fast, with nothing lost or duplicated.",
+  description: "Bring a hauler's old records into TrashLab: tidy them, merge duplicates, and check what needs a decision.",
 };
 
 export default function RootLayout({
@@ -11,7 +11,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-white text-slate-900 antialiased">
+      <body className="min-h-screen">
         {children}
       </body>
     </html>

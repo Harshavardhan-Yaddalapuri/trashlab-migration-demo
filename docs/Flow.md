@@ -23,10 +23,10 @@ Execution trace for a migration job, as actually implemented.
    mapping proposals, exceptions, audit events) is persisted to Postgres via
    `COPY`, one table at a time.
 6. Once the job reaches a terminal status, the client lands on `/workspace`:
-   an outcome banner with real numbers, plus Customers and Agreements views
-   populated from what was just persisted. Anything flagged during review
-   shows inline as a plain-language annotation with evidence and a
-   suggested fix; approve/reject persists immediately.
+   real totals, then Customers and Agreements, with the open work grouped by
+   the decision it needs (`/summary`). An unknown service code is answered
+   once for every agreement that carries it (`/service-codes`); other issues
+   are settled on the record and persist immediately.
 
 ## Pipeline internals
 

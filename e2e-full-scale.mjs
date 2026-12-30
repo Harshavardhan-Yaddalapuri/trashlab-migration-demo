@@ -29,18 +29,18 @@ await page.waitForLoadState("networkidle");
 console.log("1. Upload all 4 real, untruncated sample files (~13MB combined)");
 const t0 = Date.now();
 await page.locator('input[type="file"]').setInputFiles(files);
-await page.waitForSelector("text=Files Received", { timeout: 30000 });
-const total = await page.locator("text=Total Records").locator("..").innerText();
+await page.waitForSelector("text=rows in total", { timeout: 30000 });
+const total = await page.locator("text=rows in total").innerText();
 console.log("   Total shown:", total.replace(/\n/g, " "), `(${Date.now() - t0}ms to read+count)`);
 
-console.log("2. Click Start Migration (this uploads to Blob storage)");
+console.log("2. Click Bring these in (this uploads to Blob storage)");
 const t1 = Date.now();
-await page.click("text=Start Migration");
+await page.click("text=Bring these in");
 
 // Wait for either the processing redirect (success) or the error message (still broken)
 const result = await Promise.race([
   page.waitForURL(/\/migrate\/processing\?job=/, { timeout: 60000 }).then(() => "success"),
-  page.waitForSelector("text=/Couldn't start the migration/", { timeout: 60000 }).then(() => "error"),
+  page.waitForSelector("text=/couldn't upload your files/", { timeout: 60000 }).then(() => "error"),
 ]);
 console.log(`   Result: ${result} (${Date.now() - t1}ms)`);
 
@@ -55,8 +55,8 @@ if (result === "error") {
   await page.waitForURL(/\/workspace\?job=/, { timeout: 280000 });
   console.log(`   Landed at workspace after ${Date.now() - t2}ms`);
   await page.waitForTimeout(2000);
-  const banner = await page.locator("text=/records moved clean/").innerText().catch(() => "MISSING");
-  console.log("4. Outcome banner:", banner);
+  const banner = await page.locator(".totals").innerText().catch(() => "MISSING");
+  console.log("4. Totals:", banner);
   await page.screenshot({ path: "/tmp/full-scale-workspace.png", fullPage: false });
 }
 

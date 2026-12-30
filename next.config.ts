@@ -2,13 +2,12 @@ import type { NextConfig } from "next";
 
 // Allowlist is scoped to what the app actually calls: Vercel Blob's token
 // exchange (vercel.com) and the storage domain files upload to and load
-// from, plus Google Fonts for the Manrope import in globals.css. Nothing
-// else should be reachable from the page.
+// from. Nothing else should be reachable from the page.
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data: https://*.public.blob.vercel-storage.com",
   "connect-src 'self' https://vercel.com https://*.public.blob.vercel-storage.com https://blob.vercel-storage.com",
   "frame-ancestors 'none'",

@@ -145,6 +145,8 @@ export interface EntityRecord {
   id: string;
   entityType: string;
   confidence: number;
+  /** True when this record was built from more than one source row. */
+  merged: boolean;
   fields: Record<string, string>;
   mappedFields: Record<string, unknown> | null;
   exceptions: EntityRecordException[];
@@ -155,13 +157,60 @@ export interface EntityRecordPage {
   nextCursor: string | null;
 }
 
+export interface EntityFilter {
+  q?: string;
+  merged?: boolean;
+  issue?: string;
+  code?: string;
+}
+
 export async function getJobEntities(
   jobId: string,
   entityType: string,
   cursor?: string | null,
+  filter: EntityFilter = {},
 ): Promise<EntityRecordPage | null> {
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  return safeFetch<EntityRecordPage>(`/api/v1/migration-jobs/${jobId}/entities/${entityType}${query}`);
+  const query = new URLSearchParams();
+  if (cursor) query.set("cursor", cursor);
+  if (filter.q) query.set("q", filter.q);
+  if (filter.merged) query.set("merged", "1");
+  if (filter.issue) query.set("issue", filter.issue);
+  if (filter.code) query.set("code", filter.code);
+  const suffix = query.size > 0 ? `?${query}` : "";
+  return safeFetch<EntityRecordPage>(`/api/v1/migration-jobs/${jobId}/entities/${entityType}${suffix}`);
+}
+
+/** What a job holds and what is still open, grouped the way a person would work through it. */
+export interface JobSummary {
+  sourceRows: number;
+  duplicatesMerged: number;
+  customers: number;
+  mergedCustomers: number;
+  agreements: number;
+  open: number;
+  issues: Array<{ type: string; open: number }>;
+  codes: Array<{ code: string; open: number }>;
+}
+
+export async function getJobSummary(jobId: string): Promise<JobSummary | null> {
+  return safeFetch<JobSummary>(`/api/v1/migration-jobs/${jobId}/summary`);
+}
+
+export interface ServiceCodeMeaning {
+  code: string;
+  lineOfBusiness: string;
+  sizeYards: number;
+  frequency: string;
+}
+
+/** Say once what a legacy service code means; applies to every agreement that carries it. */
+export async function setServiceCode(jobId: string, meaning: ServiceCodeMeaning): Promise<number | null> {
+  const result = await safeFetch<{ updated: number }>(`/api/jobs/${jobId}/service-codes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(meaning),
+  });
+  return result?.updated ?? null;
 }
 
 export interface JobReport {

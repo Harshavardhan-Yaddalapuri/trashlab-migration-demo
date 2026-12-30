@@ -36,13 +36,13 @@ describe("FileDropView", () => {
 
   it("renders the connect header", () => {
     render(<FileDropView />);
-    expect(screen.getByText("Connect a system")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Add your files" })).toBeInTheDocument();
   });
 
   it("renders the drop zone text", () => {
     render(<FileDropView />);
     expect(
-      screen.getByText("Drop Source Files Here"),
+      screen.getByText("Drop your exports here"),
     ).toBeInTheDocument();
   });
 
@@ -67,7 +67,7 @@ describe("FileDropView", () => {
       expect(screen.getByText("routepro_2019_export.csv")).toBeInTheDocument();
     });
     expect(screen.getByText("3 rows")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(screen.getByText("RoutePro export")).toBeInTheDocument();
   });
 
   it("skips QuickBooks footer summary rows when counting", async () => {
@@ -118,7 +118,7 @@ describe("FileDropView", () => {
     expect(screen.getByText("2 rows")).toBeInTheDocument();
   });
 
-  it("shows Start Migration after a file is added", async () => {
+  it("shows Bring these in after a file is added", async () => {
     render(<FileDropView />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = makeFile("routepro_2019_export.csv", ROUTEPRO_CSV);
@@ -128,11 +128,11 @@ describe("FileDropView", () => {
     });
     fireEvent.change(input);
     await waitFor(() => {
-      expect(screen.getByText("Start Migration")).toBeInTheDocument();
+      expect(screen.getByText("Bring these in")).toBeInTheDocument();
     });
   });
 
-  it("shows a connecting state after Start Migration is clicked", async () => {
+  it("shows a connecting state after Bring these in is clicked", async () => {
     render(<FileDropView />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = makeFile("routepro_2019_export.csv", ROUTEPRO_CSV);
@@ -142,10 +142,10 @@ describe("FileDropView", () => {
     });
     fireEvent.change(input);
     await waitFor(() => {
-      expect(screen.getByText("Start Migration")).toBeInTheDocument();
+      expect(screen.getByText("Bring these in")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText("Start Migration"));
-    expect(screen.getByText("Connecting...")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Bring these in"));
+    expect(screen.getByText("Uploading...")).toBeInTheDocument();
   });
 
   it("shows a real error, not fake progress, when the API is unreachable", async () => {
@@ -158,17 +158,17 @@ describe("FileDropView", () => {
     });
     fireEvent.change(input);
     await waitFor(() => {
-      expect(screen.getByText("Start Migration")).toBeInTheDocument();
+      expect(screen.getByText("Bring these in")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText("Start Migration"));
+    fireEvent.click(screen.getByText("Bring these in"));
     // jsdom has no real network; the blob upload fails and the API call never happens.
     await waitFor(
       () => {
-        expect(screen.getByText(/Couldn't start the migration/)).toBeInTheDocument();
+        expect(screen.getByText(/couldn't upload your files/)).toBeInTheDocument();
       },
       { timeout: 10000 },
     );
-    expect(screen.getByText("Start Migration")).toBeInTheDocument();
+    expect(screen.getByText("Bring these in")).toBeInTheDocument();
   });
 
   it("shows total records after a file is added", async () => {
@@ -181,8 +181,7 @@ describe("FileDropView", () => {
     });
     fireEvent.change(input);
     await waitFor(() => {
-      expect(screen.getByText("Files Received")).toBeInTheDocument();
+      expect(screen.getByText("3 rows in total")).toBeInTheDocument();
     });
-    expect(screen.getByText("3")).toBeInTheDocument();
   });
 });
