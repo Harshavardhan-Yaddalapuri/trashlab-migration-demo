@@ -6,7 +6,7 @@
  * No em-dashes in user-facing text.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatCount } from "@/components/ui/format";
 import { CockpitHeader } from "@/components/cockpit/cockpit-header";
 import { useRouter } from "next/navigation";
@@ -89,6 +89,9 @@ export function FileDropView() {
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Have the next screen ready, so it opens at once even while the server is busy with the job.
+  useEffect(() => router.prefetch("/migrate/processing"), [router]);
 
   const addFiles = async (fileList: FileList | File[]) => {
     const incoming = Array.from(fileList);
