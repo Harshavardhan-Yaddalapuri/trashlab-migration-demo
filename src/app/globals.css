@@ -129,7 +129,7 @@ body {
   .records tbody tr:hover { background: var(--tl-tint); }
   .records tbody tr[aria-selected="true"] { background: var(--tl-tint-2); }
   .records td button { font-weight: 650; text-align: left; cursor: pointer; }
-  .records td.money { font-variant-numeric: tabular-nums; }
+  .records td:nth-child(2) { white-space: nowrap; }
   .records .unset { color: var(--tl-warn); }
   .more { padding: 18px 20px; }
   .state { padding: 40px 20px; color: var(--tl-muted); }

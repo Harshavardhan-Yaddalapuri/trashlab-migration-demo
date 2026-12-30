@@ -58,9 +58,11 @@ export async function POST(
       await tx.execute(sql`
         UPDATE proposals p
         SET mapped_fields = COALESCE(p.mapped_fields, '{}'::jsonb) || ${mapped}::jsonb, confidence = 1
-        FROM exceptions e
-        WHERE p.job_id = ${jobId} AND e.job_id = p.job_id AND e.resolved_entity_id = p.resolved_entity_id
-          AND e.type = 'low_mapping_confidence' AND e.review_status = 'open' AND e.evidence->>1 = ${code}
+        WHERE p.job_id = ${jobId} AND p.resolved_entity_id IN (
+          SELECT e.resolved_entity_id FROM exceptions e
+          WHERE e.job_id = ${jobId} AND e.type = 'low_mapping_confidence' AND e.review_status = 'open'
+            AND e.evidence->>1 = ${code}
+        )
       `);
       const closed = await tx.execute(sql`
         UPDATE exceptions e
