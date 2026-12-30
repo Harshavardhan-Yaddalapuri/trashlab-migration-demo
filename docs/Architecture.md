@@ -26,7 +26,7 @@ System map for the TrashLab Migration Cockpit.
 2. **Pipeline (LangGraph)**
    - `src/pipeline/graph.ts` — the `StateGraph` orchestrator: intake →
      normalize → resolve → map → validate → review → commit, with an
-     in-memory checkpointer for replay within a single run
+     in-memory checkpointer that saves once, when the run ends or stops
    - `src/pipeline/agents` — one typed agent per stage, each implementing a
      contract from `contracts.ts`
    - `src/pipeline/rules` — pure deterministic functions: date normalization,
