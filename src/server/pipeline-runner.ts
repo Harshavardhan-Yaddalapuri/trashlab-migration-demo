@@ -280,6 +280,11 @@ export async function runPipelineForJob(jobId: string, sourceFiles: SourceFile[]
       a.payload,
       new Date(a.at),
     ]);
+    // Tens of thousands of rows just landed; without fresh statistics the first
+    // workspace queries pick row-by-row plans and take seconds. Not worth failing a job over.
+    await pool
+      .query("ANALYZE resolved_entities, proposals, exceptions")
+      .catch((err) => console.error(`ANALYZE failed for job ${jobId}:`, err));
   } catch (err) {
     // Persistence failed partway through -- don't leave the job stuck at
     // "committing" forever with no way for a poller to know it died.

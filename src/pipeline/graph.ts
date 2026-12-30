@@ -270,7 +270,11 @@ export function buildMigrationGraph() {
     .addEdge("commit", END)
     .addEdge("failed", END);
 
-  return graph.compile({ checkpointer: new MemorySaver() });
+  // Save one checkpoint when the run ends or stops, not after every step. The saver lives in memory,
+  // so a mid-run copy cannot outlive the process, and copying 150k records per step took most of the run.
+  return graph
+    .compile({ checkpointer: new MemorySaver() })
+    .withConfig({ durability: "exit" });
 }
 
 export type MigrationGraph = ReturnType<typeof buildMigrationGraph>;

@@ -105,9 +105,11 @@ describe("normalizer: field rules", () => {
     const result = await normalizeAgent.run(ctx(), [
       raw("r1", { rateCents: "120.50" }),
       raw("r2", { rateCents: "$400" }),
+      raw("r3", { rateCents: "12770" }),
     ]);
     expect(result.normalized[0].fields["rateCents"]).toBe("12050");
     expect(result.normalized[1].fields["rateCents"]).toBe("40000");
+    expect(result.normalized[2].fields["rateCents"]).toBe("12770");
   });
 
   it("flags invalid money without mutating", async () => {

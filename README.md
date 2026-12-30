@@ -29,11 +29,11 @@ fast, instead of picking one.
    exceptions → commit. Deterministic and seeded throughout — dates, dedup,
    and service-code mapping are rule-based, not LLM judgment calls, so the
    same input always produces the same output.
-3. **Review** — the hauler's data lands in a working preview of the actual
-   app: real Customers and Agreements, populated from what was just
-   uploaded. Anything the pipeline couldn't resolve with confidence shows up
-   inline as a plain-language annotation (not a raw error code) with
-   evidence and a suggested fix, approve/reject in place.
+3. **Review** — the hauler's Customers and Agreements, with what still needs
+   a person grouped by decision instead of by row. An unknown service code is
+   asked once ("What does SW-COMM-XX mean?") and the answer is applied to
+   every agreement that carries it. Everything else is settled on the record
+   itself, beside the list.
 
 A reference run against the full 150,000-record sample dataset resolves
 144,235 customer/agreement entities, produces 18,000 service-mapping
@@ -62,7 +62,7 @@ for why key choices were made. Short version:
   from that file on demand.
 - **UI** (`src/components/workspace`): a config-driven entity view — one
   `EntityConfig` per business object (Customers, Agreements today) drives a
-  shared list/detail/annotation component, so adding another entity type
+  shared list and detail view, so adding another entity type
   (Sites, Containers, Routes, Tickets) is a config, not a new screen.
 - **Hardening**: security headers (CSP, HSTS, etc.) verified against a real
   production build before shipping, Postgres-backed rate limiting on job

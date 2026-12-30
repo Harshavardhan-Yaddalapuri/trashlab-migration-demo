@@ -10,7 +10,7 @@
  * source_files.record_count, an exact count already captured at upload
  * time. The per-source/per-entity breakdown fields (bySource, byEntity)
  * that used to trace through those tables aren't wired into any current UI
- * (the workspace outcome banner only reads totalRecords, exceptionCount,
+ * (the workspace now reads /summary instead; this report keeps totalRecords, exceptionCount,
  * goLiveDays), so they're left empty rather than rebuilt.
  */
 

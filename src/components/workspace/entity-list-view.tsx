@@ -1,15 +1,14 @@
 "use client";
 
 /**
- * Real, paginated list of one entity type's records, config-driven. Rows
- * with open exceptions show a "needs attention" badge. Clicking a row
- * opens the full detail panel. Loading and error states are real -- a
- * failed fetch shows a retry button, never fabricated data.
+ * A searchable, paginated list of one kind of record beside the record you
+ * picked. Works for any EntityConfig. A failed fetch shows a retry, never
+ * made-up data.
  */
 
 import { useEffect, useState } from "react";
 import { getJobEntities } from "@/lib/api";
-import type { EntityRecord } from "@/lib/api";
+import type { EntityFilter, EntityRecord } from "@/lib/api";
 import type { EntityConfig } from "@/components/workspace/entity-config";
 import { EntityDetailPanel } from "@/components/workspace/entity-detail-panel";
 
@@ -18,23 +17,35 @@ type LoadState = "loading" | "ready" | "error";
 interface EntityListViewProps {
   jobId: string;
   config: EntityConfig;
+  filter: EntityFilter;
+  /** Bump to fetch the list again after a change made elsewhere. */
+  version: number;
+  onResolved: () => void;
+  children?: React.ReactNode;
 }
 
-export function EntityListView({ jobId, config }: EntityListViewProps) {
+export function EntityListView({ jobId, config, filter, version, onResolved, children }: EntityListViewProps) {
   const [items, setItems] = useState<EntityRecord[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [loadingMore, setLoadingMore] = useState(false);
-  const [selected, setSelected] = useState<EntityRecord | null>(null);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
   const [retryToken, setRetryToken] = useState(0);
 
-  // The fetch lives inside the effect (not a component-level function
-  // called from it) so this is the one canonical "load on mount" path;
-  // `retryToken` is bumped to intentionally re-run it.
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // The parent remounts this (via `key`) when the view changes, so only the
+  // search, a retry or an outside change re-run it.
   useEffect(() => {
     let cancelled = false;
-    const fetchInitialPage = async () => {
-      const page = await getJobEntities(jobId, config.entityType, null);
+    void getJobEntities(jobId, config.entityType, null, { ...filter, q }).then((page) => {
       if (cancelled) return;
       if (page === null) {
         setLoadState("error");
@@ -43,24 +54,17 @@ export function EntityListView({ jobId, config }: EntityListViewProps) {
       setItems(page.items);
       setCursor(page.nextCursor);
       setLoadState("ready");
-    };
-    void fetchInitialPage();
+    });
     return () => {
       cancelled = true;
     };
-    // Parent remounts this component (via `key`) when jobId/entityType
-    // change, so this only needs to depend on the explicit retry token.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [retryToken]);
-
-  const retry = () => {
-    setLoadState("loading");
-    setRetryToken((t) => t + 1);
-  };
+  }, [q, retryToken, version]);
 
   const loadMore = async () => {
     setLoadingMore(true);
-    const page = await getJobEntities(jobId, config.entityType, cursor);
+    const page = await getJobEntities(jobId, config.entityType, cursor, { ...filter, q });
+    setMoreFailed(page === null);
     if (page !== null) {
       setItems((prev) => [...prev, ...page.items]);
       setCursor(page.nextCursor);
@@ -68,111 +72,109 @@ export function EntityListView({ jobId, config }: EntityListViewProps) {
     setLoadingMore(false);
   };
 
-  const refreshSelected = async () => {
-    // Re-fetch so the annotation's resolved status sticks after approve/reject.
-    const page = await getJobEntities(jobId, config.entityType, null);
-    if (page !== null) {
-      setItems(page.items);
-      setCursor(page.nextCursor);
-    }
+  const pick = (id: string) => {
+    setSelectedId(id);
+    setOpen(true);
   };
 
-  if (loadState === "loading") {
-    return (
-      <div className="rounded-2xl border border-[#e0deff] bg-[#f7f7ff] p-8 text-center text-sm text-[#6260af]">
-        Loading {config.label.toLowerCase()}...
-      </div>
+  // Update in place: refetching would drop the row from a filtered list while you are still reading it.
+  const settle = (exceptionId: string, status: "approved" | "rejected") => {
+    setItems((prev) =>
+      prev.map((item) => ({
+        ...item,
+        exceptions: item.exceptions.map((e) => (e.id === exceptionId ? { ...e, reviewStatus: status } : e)),
+      })),
     );
-  }
+    onResolved();
+  };
 
-  if (loadState === "error") {
-    return (
-      <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
-        <p className="text-sm text-red-600">Couldn&apos;t load {config.label.toLowerCase()} right now.</p>
-        <button
-          onClick={retry}
-          className="mt-3 rounded-full border border-red-300 px-4 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-
-  if (items.length === 0) {
-    return (
-      <div className="rounded-2xl border border-[#e0deff] bg-[#f7f7ff] p-8 text-center text-sm text-[#6260af]">
-        No {config.label.toLowerCase()} in this migration.
-      </div>
-    );
-  }
+  const selected = items.find((item) => item.id === selectedId) ?? items[0];
+  const noun = config.label.toLowerCase();
 
   return (
     <>
-      <div className="overflow-hidden rounded-2xl border border-[#e0deff]">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-[#e0deff] bg-[#f7f7ff]">
-              {config.columns.map((col) => (
-                <th key={col.key} className="px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wider text-[#6260af]">
-                  {col.label}
-                </th>
-              ))}
-              <th className="px-4 py-2.5 text-right text-[10px] font-semibold uppercase tracking-wider text-[#6260af]">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((record) => {
-              const openCount = record.exceptions.filter((e) => e.reviewStatus === "open").length;
-              return (
-                <tr
-                  key={record.id}
-                  onClick={() => setSelected(record)}
-                  className="cursor-pointer border-b border-[#e0deff] last:border-0 transition-colors hover:bg-[#f7f7ff]"
-                >
-                  {config.columns.map((col) => (
-                    <td key={col.key} className="px-4 py-2.5 text-xs text-slate-700">
-                      {col.render ? col.render(record) : (record.fields[col.key] ?? "")}
-                    </td>
-                  ))}
-                  <td className="px-4 py-2.5 text-right">
-                    {openCount > 0 ? (
-                      <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-700">
-                        Needs attention
-                      </span>
-                    ) : (
-                      <span className="rounded-full border border-[#10b981]/30 bg-[#10b981]/5 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#10b981]">
-                        Clean
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {cursor && (
-        <div className="mt-4 text-center">
-          <button
-            onClick={() => void loadMore()}
-            disabled={loadingMore}
-            className="rounded-full border border-[#e0deff] px-5 py-2 text-xs font-semibold text-[#6260af] transition-colors hover:bg-[#f7f7ff] disabled:opacity-50"
-          >
-            {loadingMore ? "Loading..." : "Load more"}
-          </button>
+      <main className="records">
+        {children}
+        <div className="find">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={`Find ${noun} by name`}
+            aria-label={`Find ${noun} by name`}
+          />
         </div>
-      )}
-
-      {selected && (
+        {loadState === "loading" && <p className="state">Loading {noun}...</p>}
+        {loadState === "error" && (
+          <div className="state" role="alert">
+            <p>We couldn&apos;t load your {noun}.</p>
+            <button
+              className="btn quiet"
+              onClick={() => {
+                setLoadState("loading");
+                setRetryToken((t) => t + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        {loadState === "ready" && items.length === 0 && (
+          <p className="state">{q ? `No ${noun} with "${q}" in the name.` : `No ${noun} here.`}</p>
+        )}
+        {loadState === "ready" && items.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                {config.columns.map((col) => (
+                  <th key={col.key} className={col.extra ? "extra" : undefined}>
+                    {col.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((record) => (
+                <tr key={record.id} aria-selected={record.id === selected?.id} onClick={() => pick(record.id)}>
+                  {config.columns.map((col, i) => {
+                    const value = col.render ? col.render(record) : (record.fields[col.key] ?? "");
+                    return (
+                      <td key={col.key} className={col.extra ? "extra" : undefined}>
+                        {i === 0 ? <button type="button">{value || "No name"}</button> : value}
+                        {!value && col.empty && <span className="unset">{col.empty}</span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {loadState === "ready" && cursor && (
+          <div className="more">
+            <button className="btn quiet" onClick={() => void loadMore()} disabled={loadingMore}>
+              {loadingMore ? "Loading..." : "Show more"}
+            </button>
+            {moreFailed && (
+              <span className="bad ml-3" role="alert">
+                That didn&apos;t load. Try again.
+              </span>
+            )}
+          </div>
+        )}
+      </main>
+      {loadState === "ready" && selected ? (
         <EntityDetailPanel
+          key={selected.id}
           jobId={jobId}
           config={config}
           record={selected}
-          onClose={() => setSelected(null)}
-          onAnnotationResolved={() => void refreshSelected()}
+          open={open}
+          onClose={() => setOpen(false)}
+          onResolved={settle}
         />
+      ) : (
+        <aside className="detail" />
       )}
     </>
   );

@@ -13,6 +13,10 @@ export interface EntityColumn {
   label: string;
   /** Falls back to `fields[key]` when omitted. */
   render?: (record: EntityRecord) => string;
+  /** Dropped from the list on phones. */
+  extra?: boolean;
+  /** Shown in place of a missing value. */
+  empty?: string;
 }
 
 export interface EntityConfig {
@@ -41,23 +45,45 @@ function mappedField(key: string): (record: EntityRecord) => string {
   };
 }
 
+const SERVICES: Record<string, string> = { rolloff: "Roll-off", frontload: "Front load", residential: "Residential" };
+const FREQUENCIES: Record<string, string> = {
+  weekly: "Weekly",
+  biweekly: "Every two weeks",
+  monthly: "Monthly",
+  oncall: "On call",
+};
+
+export const SERVICE_OPTIONS = Object.entries(SERVICES);
+export const FREQUENCY_OPTIONS = Object.entries(FREQUENCIES);
+
+function service(record: EntityRecord): string {
+  const name = SERVICES[mappedField("lineOfBusiness")(record)];
+  const size = mappedField("sizeYards")(record);
+  return name ? `${name}${size ? `, ${size} yd` : ""}` : "";
+}
+
+/** "+13135550110" to "(313) 555-0110". Anything else is shown as it came. */
+function phone(record: EntityRecord): string {
+  const raw = record.fields.phone ?? "";
+  const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(raw);
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : raw;
+}
+
+const rate = (r: EntityRecord) => formatCents(r.fields.rateCents);
+
+/** `extra` columns drop out on phones; the detail panel still has them. */
 export const CUSTOMER_CONFIG: EntityConfig = {
   entityType: "customer",
   label: "Customers",
   singularLabel: "Customer",
   columns: [
     { key: "name", label: "Name", render: field("name") },
-    { key: "phone", label: "Phone", render: field("phone") },
-    { key: "address", label: "Address", render: field("address") },
-    {
-      key: "location",
-      label: "City / State / Zip",
-      render: (r) => [r.fields.city, r.fields.state, r.fields.zip].filter(Boolean).join(", "),
-    },
+    { key: "phone", label: "Phone", render: phone },
+    { key: "address", label: "Address", render: field("address"), extra: true },
+    { key: "city", label: "City", render: field("city"), extra: true },
   ],
   detailFields: [
-    { key: "name", label: "Name", render: field("name") },
-    { key: "phone", label: "Phone", render: field("phone") },
+    { key: "phone", label: "Phone", render: phone },
     { key: "address", label: "Address", render: field("address") },
     { key: "city", label: "City", render: field("city") },
     { key: "state", label: "State", render: field("state") },
@@ -70,47 +96,43 @@ export const AGREEMENT_CONFIG: EntityConfig = {
   label: "Agreements",
   singularLabel: "Agreement",
   columns: [
-    { key: "name", label: "Customer", render: field("name") },
-    { key: "serviceCode", label: "Legacy Code", render: field("serviceCode") },
-    {
-      key: "mapped",
-      label: "Mapped To",
-      render: (r) => {
-        const lob = mappedField("lineOfBusiness")(r);
-        const size = mappedField("sizeYards")(r);
-        return lob ? `${lob}${size ? ` (${size}yd)` : ""}` : "Not mapped";
-      },
-    },
-    { key: "rateCents", label: "Rate", render: (r) => formatCents(r.fields.rateCents) },
-    { key: "startDate", label: "Start Date", render: field("startDate") },
+    { key: "name", label: "Agreement for", render: field("name") },
+    { key: "serviceCode", label: "Old code", render: field("serviceCode"), extra: true },
+    { key: "service", label: "Service", render: service, empty: "Not known yet" },
+    { key: "rateCents", label: "Rate", render: rate, extra: true },
   ],
   detailFields: [
-    { key: "name", label: "Customer", render: field("name") },
-    { key: "serviceCode", label: "Legacy Code", render: field("serviceCode") },
-    { key: "lineOfBusiness", label: "Line of Business", render: mappedField("lineOfBusiness") },
-    { key: "sizeYards", label: "Size (yards)", render: mappedField("sizeYards") },
-    { key: "frequency", label: "Frequency", render: mappedField("frequency") },
-    { key: "rateCents", label: "Rate", render: (r) => formatCents(r.fields.rateCents) },
-    { key: "startDate", label: "Start Date", render: field("startDate") },
+    { key: "serviceCode", label: "Old code", render: field("serviceCode") },
+    { key: "service", label: "Service", render: service },
+    { key: "frequency", label: "Pickup", render: (r) => FREQUENCIES[mappedField("frequency")(r)] ?? "" },
+    { key: "rateCents", label: "Rate", render: rate },
+    { key: "startDate", label: "Started", render: field("startDate") },
   ],
 };
 
 export const ENTITY_CONFIGS: EntityConfig[] = [CUSTOMER_CONFIG, AGREEMENT_CONFIG];
 
-/** Plain-language labels for exception types. Never show raw type codes to users. */
-export const EXCEPTION_TYPE_LABELS: Record<string, string> = {
-  entity_resolution: "Possible duplicate",
-  missing_service_code: "No service code on file",
-  low_mapping_confidence: "Uncertain service code mapping",
-  pricing_conflict: "Conflicting pricing",
-  orphan_container: "No site assigned",
-  missing_customer_reference: "Not linked to a customer yet",
-  missing_site_reference: "Not linked to a site yet",
-  closed_but_unbilled: "Closed but not fully billed",
-  unmatched_scale_ticket: "Not linked to a job",
-  ungeocodable_site: "Address needs verification",
+interface ExceptionCopy {
+  label: string;
+  /** What is wrong, in a sentence. Never show the stored summary: it carries internal ids. */
+  detail: string;
+}
+
+/** Plain-language copy for exception types. Never show raw type codes to users. */
+const EXCEPTION_COPY: Record<string, ExceptionCopy> = {
+  entity_resolution: { label: "Possible duplicate", detail: "This looks like another customer, but not closely enough to merge." },
+  missing_service_code: { label: "No service code", detail: "The export has no service code for this agreement." },
+  low_mapping_confidence: { label: "Unknown service code", detail: "We could not tell what this code stands for." },
+  pricing_conflict: { label: "Two different prices", detail: "Two agreements for the same container have different rates." },
+  orphan_container: { label: "No site", detail: "This container came in without a site." },
+  missing_customer_reference: { label: "No customer linked", detail: "The export does not say which customer record this agreement belongs to." },
+  missing_site_reference: { label: "No site linked", detail: "The export does not say which site this agreement serves." },
+  closed_but_unbilled: { label: "Closed, not fully billed", detail: "This agreement is closed but still has unbilled work." },
+  unmatched_scale_ticket: { label: "Ticket without a job", detail: "This scale ticket does not match any job." },
+  ungeocodable_site: { label: "Address not found", detail: "We could not place this address on a map." },
 };
 
-export function describeExceptionType(type: string): string {
-  return EXCEPTION_TYPE_LABELS[type] ?? type.replace(/_/g, " ");
+export function describeException(type: string): ExceptionCopy {
+  const plain = type.replace(/_/g, " ");
+  return EXCEPTION_COPY[type] ?? { label: plain.charAt(0).toUpperCase() + plain.slice(1), detail: "This needs a person to check it." };
 }

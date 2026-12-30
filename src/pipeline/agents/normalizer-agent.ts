@@ -122,6 +122,11 @@ export class DeterministicNormalizeAgent implements NormalizeAgent {
       for (const moneyField of ["rateCents", "amount", "price"]) {
         const raw = fields[moneyField];
         if (raw === undefined || raw.trim() === "") continue;
+        // A bare whole number in a "cents" column is already cents. Only "$400" or "120.50" are dollars.
+        if (moneyField === "rateCents" && /^\d+$/.test(raw.trim())) {
+          fields[moneyField] = raw.trim();
+          continue;
+        }
         try {
           fields[moneyField] = String(centsFromString(raw));
         } catch {

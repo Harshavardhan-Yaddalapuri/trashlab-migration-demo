@@ -7,11 +7,11 @@ System map for the TrashLab Migration Cockpit.
 1. **UI (Next.js App Router)**
    - `src/app` — routes: `/` (landing), `/migrate` (connect a system, upload
      files), `/migrate/processing` (brief status while the pipeline runs),
-     `/workspace` (the destination: outcome banner + entity review)
+     `/workspace` (the destination: totals, work grouped by decision, records)
    - `src/components/demo` — landing page, file upload/connect flow
    - `src/components/workspace` — config-driven entity views: `entity-config.ts`
      declares one `EntityConfig` per business object (Customers, Agreements),
-     and `entity-list-view.tsx` / `entity-detail-panel.tsx` / `annotation-card.tsx`
+     and `entity-list-view.tsx` / `entity-detail-panel.tsx` / `service-code-form.tsx`
      render any config generically. Adding another entity type is a new
      config, not a new screen.
    - `src/components/{cockpit,exceptions,report}` — small shared UI pieces
@@ -26,7 +26,7 @@ System map for the TrashLab Migration Cockpit.
 2. **Pipeline (LangGraph)**
    - `src/pipeline/graph.ts` — the `StateGraph` orchestrator: intake →
      normalize → resolve → map → validate → review → commit, with an
-     in-memory checkpointer for replay within a single run
+     in-memory checkpointer that saves once, when the run ends or stops
    - `src/pipeline/agents` — one typed agent per stage, each implementing a
      contract from `contracts.ts`
    - `src/pipeline/rules` — pure deterministic functions: date normalization,

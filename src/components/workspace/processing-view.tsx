@@ -1,17 +1,17 @@
 "use client";
 
 /**
- * The one moment between "connect" and "your data is in the app": a brief,
- * outcome-level status while the real pipeline runs. No stage names, no
- * per-second throughput -- just plain language, derived from the real
- * stageProgress the pipeline streams back. Redirects into /workspace once
+ * What is happening to the files right now, in plain words, with the real
+ * counts the pipeline streams back. Redirects into /workspace once
  * the job reaches a terminal state.
  */
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getMigrationJob } from "@/lib/api";
-import type { StageId } from "@/lib/api";
+import type { StageId, StageProgressMap } from "@/lib/api";
+import { CockpitHeader } from "@/components/cockpit/cockpit-header";
+import { formatCount } from "@/components/ui/format";
 
 const TERMINAL_STATUSES = new Set(["completed", "failed"]);
 // Safety net: if the server process running the pipeline gets killed by
@@ -21,23 +21,26 @@ const TERMINAL_STATUSES = new Set(["completed", "failed"]);
 // spinning forever once this much time has passed.
 const MAX_WAIT_MS = 8 * 60 * 1000;
 
-const STAGE_ORDER: StageId[] = ["intake", "normalize", "resolve", "map", "validate", "review", "commit"];
+type Counts = StageProgressMap;
 
-const STAGE_MESSAGES: Record<StageId, string> = {
-  intake: "Reading your files...",
-  normalize: "Cleaning up your data...",
-  resolve: "Matching your customers...",
-  map: "Mapping your services...",
-  validate: "Checking everything lines up...",
-  review: "Almost there...",
-  commit: "Finishing up...",
-};
+const STEPS: Array<{ id: StageId; label: string; result: (p: Counts) => string }> = [
+  { id: "intake", label: "Read your files", result: (p) => `${formatCount(p.intake.processed)} rows` },
+  { id: "normalize", label: "Tidy names, phones and dates", result: () => "" },
+  {
+    id: "resolve",
+    label: "Merge duplicate customers",
+    result: (p) => `${formatCount(Math.max(0, p.normalize.processed - p.resolve.processed))} merged`,
+  },
+  { id: "map", label: "Match service codes", result: (p) => `${formatCount(p.map.processed)} agreements` },
+  { id: "validate", label: "Look for gaps", result: (p) => `${formatCount(p.review.processed)} to check` },
+  { id: "commit", label: "Save your records", result: () => "" },
+];
 
 export function ProcessingView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const jobId = searchParams.get("job");
-  const [message, setMessage] = useState(STAGE_MESSAGES.intake);
+  const [progress, setProgress] = useState<Counts | null>(null);
   const [failedToStart, setFailedToStart] = useState(false);
 
   useEffect(() => {
@@ -67,10 +70,7 @@ export function ProcessingView() {
       }
       misses = 0;
 
-      if (job.stageProgress) {
-        const current = STAGE_ORDER.find((id) => job.stageProgress![id].phase !== "done");
-        if (current) setMessage(STAGE_MESSAGES[current]);
-      }
+      if (job.stageProgress) setProgress(job.stageProgress);
 
       if (TERMINAL_STATUSES.has(job.status)) {
         router.push(`/workspace?job=${jobId}`);
@@ -86,26 +86,42 @@ export function ProcessingView() {
     };
   }, [jobId, router]);
 
+  // The review stage has no line of its own: its count belongs to "Look for gaps".
+  const current = STEPS.findIndex((step) => progress?.[step.id].phase !== "done");
+
   if (!jobId || failedToStart) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-white px-6 text-center">
-        <p className="text-lg font-semibold text-slate-800">Something went wrong bringing your data in.</p>
-        <p className="mt-2 text-sm text-slate-500">Let&apos;s try connecting again.</p>
-        <button
-          onClick={() => router.push("/migrate")}
-          className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#312d97] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#5149d7]"
-        >
-          Back to connect
-        </button>
+      <div>
+        <CockpitHeader />
+        <main className="progress">
+          <h1>We couldn&apos;t bring your records in</h1>
+          <p className="mt-2 mb-6">Your files are unchanged. Add them again to retry.</p>
+          <button className="btn" onClick={() => router.push("/migrate")}>
+            Add your files
+          </button>
+        </main>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-white px-6 text-center">
-      <div className="mb-6 h-10 w-10 animate-spin rounded-full border-4 border-[#e0deff] border-t-[#312d97]" aria-hidden />
-      <p className="text-lg font-semibold text-[#1a174f]">{message}</p>
-      <p className="mt-2 text-sm text-slate-500">This usually takes a few moments.</p>
+    <div>
+      <CockpitHeader />
+      <main className="progress">
+        <h1>Bringing your records in</h1>
+        <ol aria-live="polite">
+          {STEPS.map((step, i) => {
+            const phase = current === -1 || i < current ? "done" : i === current ? "active" : "waiting";
+            return (
+              <li key={step.id} data-phase={phase}>
+                <i aria-hidden />
+                {step.label}
+                <span>{phase === "done" && progress ? step.result(progress) : ""}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </main>
     </div>
   );
 }

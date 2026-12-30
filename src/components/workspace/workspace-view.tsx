@@ -1,146 +1,149 @@
 "use client";
 
 /**
- * The destination: your migrated data, alive inside a working preview of
- * the app. Real outcome banner (real report numbers, plain language) plus
- * real entity screens. No pipeline internals, no scripted fallback data --
- * a failed fetch shows a real error state with retry, not fabricated
- * numbers.
+ * Where you check what came in. The left side is the work, grouped by the
+ * decision it needs; the middle is the records; the right is the one you are
+ * looking at. Every number is counted from the job's own rows.
  */
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CockpitHeader } from "@/components/cockpit/cockpit-header";
 import { formatCount } from "@/components/ui/format";
-import { getJobReport } from "@/lib/api";
-import type { JobReport } from "@/lib/api";
-import { ENTITY_CONFIGS } from "@/components/workspace/entity-config";
+import { getJobSummary } from "@/lib/api";
+import type { EntityFilter, JobSummary } from "@/lib/api";
+import { AGREEMENT_CONFIG, CUSTOMER_CONFIG, describeException } from "@/components/workspace/entity-config";
+import type { EntityConfig } from "@/components/workspace/entity-config";
 import { EntityListView } from "@/components/workspace/entity-list-view";
+import { ServiceCodeForm } from "@/components/workspace/service-code-form";
 
-type LoadState = "loading" | "ready" | "error";
+interface View {
+  id: string;
+  config: EntityConfig;
+  filter: EntityFilter;
+}
+
+const ALL_CUSTOMERS: View = { id: "customers", config: CUSTOMER_CONFIG, filter: {} };
+const MERGED: View = { id: "merged", config: CUSTOMER_CONFIG, filter: { merged: true } };
+const ALL_AGREEMENTS: View = { id: "agreements", config: AGREEMENT_CONFIG, filter: {} };
+const UNKNOWN_CODE = "low_mapping_confidence";
+
+const issueView = (type: string): View => ({ id: `issue:${type}`, config: AGREEMENT_CONFIG, filter: { issue: type } });
+// Not limited to open ones, so the agreements stay on screen after you answer.
+const codeView = (code: string): View => ({ id: `code:${code}`, config: AGREEMENT_CONFIG, filter: { code } });
 
 export function WorkspaceView() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const jobId = searchParams.get("job");
-  const [report, setReport] = useState<JobReport | null>(null);
-  const [loadState, setLoadState] = useState<LoadState>("loading");
-  const [activeEntity, setActiveEntity] = useState(ENTITY_CONFIGS[0].entityType);
-  const [retryToken, setRetryToken] = useState(0);
+  const jobId = useSearchParams().get("job");
+  const [summary, setSummary] = useState<JobSummary | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [view, setView] = useState<View>(ALL_CUSTOMERS);
+  const [refresh, setRefresh] = useState(0);
+  const [listVersion, setListVersion] = useState(0);
 
   useEffect(() => {
     if (!jobId) return;
     let cancelled = false;
-    const fetchReport = async () => {
-      const result = await getJobReport(jobId);
+    void getJobSummary(jobId).then((result) => {
       if (cancelled) return;
-      if (result === null) {
-        setLoadState("error");
-        return;
-      }
-      setReport(result);
-      setLoadState("ready");
-    };
-    void fetchReport();
+      setFailed(result === null);
+      if (result) setSummary(result);
+    });
     return () => {
       cancelled = true;
     };
-  }, [jobId, retryToken]);
-
-  const retry = () => {
-    setLoadState("loading");
-    setRetryToken((t) => t + 1);
-  };
+  }, [jobId, refresh]);
 
   if (!jobId) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-white px-6 text-center">
-        <p className="text-lg font-semibold text-slate-800">No migration data to show yet.</p>
-        <p className="mt-2 text-sm text-slate-500">Connect a system to bring your data in.</p>
-        <button
-          onClick={() => router.push("/migrate")}
-          className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#312d97] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#5149d7]"
-        >
-          Connect a system
-        </button>
+      <div>
+        <CockpitHeader />
+        <main className="progress">
+          <h1>No records here yet</h1>
+          <p className="mt-2 mb-6">Add your exports to bring them in.</p>
+          <button className="btn" onClick={() => router.push("/migrate")}>
+            Add your files
+          </button>
+        </main>
       </div>
     );
   }
 
-  const activeConfig = ENTITY_CONFIGS.find((c) => c.entityType === activeEntity) ?? ENTITY_CONFIGS[0];
+  const code = view.filter.code;
+  const item = (target: View, label: string, count: number, todo = false) => (
+    <button key={target.id} aria-pressed={view.id === target.id} onClick={() => setView(target)}>
+      {label}
+      {todo && count === 0 ? <span className="ok">Sorted</span> : <span>{formatCount(count)}</span>}
+    </button>
+  );
 
   return (
-    <div className="flex min-h-screen flex-col bg-white">
-      <CockpitHeader
-        phaseLabel="Your Workspace"
-        status={loadState === "ready" ? { label: "synced", active: false } : undefined}
-        right={
-          <button
-            onClick={() => router.push("/migrate")}
-            className="rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold text-white/80 transition-colors hover:bg-white/20"
-          >
-            Connect another system
-          </button>
-        }
-      />
-
-      <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-5xl px-6 py-8">
-          {loadState === "loading" && (
-            <div className="mb-8 rounded-2xl border border-[#e0deff] bg-[#f7f7ff] p-6 text-center text-sm text-[#6260af]">
-              Loading your migration summary...
-            </div>
-          )}
-
-          {loadState === "error" && (
-            <div className="mb-8 rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-              <p className="text-sm text-red-600">Couldn&apos;t load your migration summary right now.</p>
-              <button
-                onClick={retry}
-                className="mt-3 rounded-full border border-red-300 px-4 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {report && (
-            <div className="mb-8 rounded-2xl border border-[#10b981]/30 bg-[#10b981]/5 p-6">
-              <p className="text-lg font-bold text-[#1a174f]">
-                {formatCount(report.totalRecords)} records moved clean.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-6">
-                <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-widest text-[#6260af]">Go-live</span>
-                  <p className="font-mono text-lg font-bold text-[#10b981]">{report.goLiveDays} days</p>
-                </div>
-                <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-widest text-[#6260af]">Needs your attention</span>
-                  <p className="font-mono text-lg font-bold text-[#1a174f]">{formatCount(report.exceptionCount)}</p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="mb-6 flex gap-2">
-            {ENTITY_CONFIGS.map((cfg) => (
-              <button
-                key={cfg.entityType}
-                onClick={() => setActiveEntity(cfg.entityType)}
-                className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
-                  activeEntity === cfg.entityType
-                    ? "bg-[#312d97] text-white"
-                    : "border border-[#e0deff] text-[#6260af] hover:bg-[#f7f7ff]"
-                }`}
-              >
-                {cfg.label}
-              </button>
-            ))}
-          </div>
-
-          <EntityListView key={activeConfig.entityType} jobId={jobId} config={activeConfig} />
-        </div>
-      </main>
+    <div className="work">
+      <CockpitHeader>
+        <button className="btn quiet" onClick={() => router.push("/migrate")}>
+          Add more files
+        </button>
+      </CockpitHeader>
+      <div className="totals" aria-live="polite">
+        {summary && (
+          <>
+            <span>
+              <b>{formatCount(summary.sourceRows)}</b> rows read
+            </span>
+            <span>
+              <b>{formatCount(summary.duplicatesMerged)}</b> duplicates merged
+            </span>
+            <span className={summary.open > 0 ? "todo" : ""}>
+              <b>{formatCount(summary.open)}</b> things to check
+            </span>
+          </>
+        )}
+        {!summary && !failed && "Counting your records..."}
+        {failed && (
+          <span className="bad" role="alert">
+            We couldn&apos;t count your records.{" "}
+            <button className="underline underline-offset-4" onClick={() => setRefresh((n) => n + 1)}>
+              Try again
+            </button>
+          </span>
+        )}
+      </div>
+      <nav className="views" aria-label="Records">
+        {summary && (
+          <>
+            <h2>Customers</h2>
+            {item(ALL_CUSTOMERS, "All customers", summary.customers)}
+            {summary.mergedCustomers > 0 && item(MERGED, "Merged from duplicates", summary.mergedCustomers)}
+            <h2>Agreements</h2>
+            {item(ALL_AGREEMENTS, "All agreements", summary.agreements)}
+            {summary.issues
+              .filter((issue) => issue.type !== UNKNOWN_CODE)
+              .map((issue) => item(issueView(issue.type), describeException(issue.type).label, issue.open, true))}
+            {summary.codes.length > 0 && <h3>Unknown service codes</h3>}
+            {summary.codes.map((c) => item(codeView(c.code), c.code, c.open, true))}
+          </>
+        )}
+      </nav>
+      <EntityListView
+        key={view.id}
+        jobId={jobId}
+        config={view.config}
+        filter={view.filter}
+        version={listVersion}
+        onResolved={() => setRefresh((n) => n + 1)}
+      >
+        {code && summary && (
+          <ServiceCodeForm
+            jobId={jobId}
+            code={code}
+            open={summary.codes.find((c) => c.code === code)?.open ?? 0}
+            onSaved={() => {
+              setRefresh((n) => n + 1);
+              setListVersion((n) => n + 1);
+            }}
+          />
+        )}
+      </EntityListView>
     </div>
   );
 }
